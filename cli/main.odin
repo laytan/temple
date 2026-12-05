@@ -89,6 +89,9 @@ collect_compile_calls :: proc(
 	fmt.printf("looking for compile calls in %q\n", root)
 
 	// TODO: does not support symbolic links, communicate it to users.
+
+	fi, _ := os.stat(root, context.temp_allocator)
+	check_directory(&s, fi)
 		
 	walker := os.walker_create(root)
 	defer os.walker_destroy(&walker)
@@ -101,6 +104,21 @@ collect_compile_calls :: proc(
 
 		if fi.type != .Directory {
 			continue
+		}
+
+		if fi.name == "/git" {
+			os.walker_skip_dir(&walker)
+			continue
+		}
+
+		check_directory(&s, fi)
+	}
+
+	return
+
+	check_directory :: proc(s: ^Collect_State, fi: os.File_Info) {
+		if fi.type != .Directory {
+			return
 		}
 
 		pkg, ok := parser.parse_package_from_path(fi.fullpath)
@@ -116,7 +134,7 @@ collect_compile_calls :: proc(
 		// TODO; resolve any way it can be called (like alias `c :: temple.compiled`, or different import name `import t "temple"`)
 
 		v := ast.Visitor {
-			data = &s,
+			data = s,
 			visit = proc(visitor: ^ast.Visitor, node: ^ast.Node) -> ^ast.Visitor {
 				if node == nil do return nil
 
@@ -184,8 +202,6 @@ collect_compile_calls :: proc(
 
 		ast.walk(&v, pkg)
 	}
-
-	return
 }
 
 transpile_calls :: proc(temple_path: string, calls: []Compile_Call) {
